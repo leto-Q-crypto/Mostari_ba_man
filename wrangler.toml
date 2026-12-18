@@ -1,0 +1,7 @@
+name = "mostari-ba-man"
+pages_build_output_dir = "."
+compatibility_date = "2026-12-18"
+
+[[kv_namespaces]]
+binding = "ORDERS_KV"
+id = "f72af55fda434dcbb3fd3dc319cd7e6a"

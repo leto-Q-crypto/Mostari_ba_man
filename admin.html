@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>پنل مدیریت — مشتری با من</title>
+<style>
+  body{margin:0;background:#0f1115;color:#f1f3f6;font-family:Tahoma,sans-serif;padding:20px}
+  h1{font-size:20px}
+  .login{max-width:360px;margin:60px auto;background:#1d212b;padding:24px;border-radius:12px;border:1px solid #2a2f3a}
+  .login input{width:100%;padding:10px;margin:10px 0;border-radius:8px;border:1px solid #2a2f3a;background:#11141a;color:#fff}
+  .login button{width:100%;padding:10px;border-radius:8px;border:none;background:#ffb020;font-weight:700;cursor:pointer}
+  table{width:100%;border-collapse:collapse;margin-top:16px;font-size:13px}
+  th,td{padding:8px;border-bottom:1px solid #2a2f3a;text-align:right}
+  th{color:#9aa3b2}
+  .tag{padding:3px 9px;border-radius:999px;font-size:12px}
+  .pending{background:#3a2f1a;color:#ffb020}
+  .approved{background:#1a3a28;color:#2fd186}
+  .rejected{background:#3a1a1a;color:#ff5d5d}
+  button.act{padding:6px 12px;border-radius:8px;border:none;font-weight:700;cursor:pointer;margin-left:4px;font-size:12px}
+  .btn-ok{background:#2fd186;color:#06220f}
+  .btn-no{background:#ff5d5d;color:#2a0505}
+  #app{display:none;max-width:1000px;margin:0 auto}
+  #refresh{background:#2a2f3a;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer}
+  .empty{color:#9aa3b2;margin-top:20px}
+</style>
+</head>
+<body>
+
+<div class="login" id="loginBox">
+  <h1>ورود ادمین</h1>
+  <input id="pwdInput" type="password" placeholder="رمز عبور">
+  <button onclick="login()">ورود</button>
+  <div id="loginErr" style="color:#ff5d5d;font-size:13px;margin-top:8px"></div>
+</div>
+
+<div id="app">
+  <div style="display:flex;justify-content:space-between;align-items:center">
+    <h1>سفارش‌ها</h1>
+    <button id="refresh" onclick="loadOrders()">به‌روزرسانی</button>
+  </div>
+  <div id="ordersWrap"></div>
+</div>
+
+<script>
+let PWD = localStorage.getItem('admin_pwd') || '';
+
+function login(){
+  PWD = document.getElementById('pwdInput').value;
+  loadOrders();
+}
+
+async function loadOrders(){
+  const res = await fetch('/api/orders', { headers: { 'x-admin-password': PWD } });
+  if(res.status === 401){
+    document.getElementById('loginErr').textContent = 'رمز اشتباه است.';
+    return;
+  }
+  localStorage.setItem('admin_pwd', PWD);
+  document.getElementById('loginBox').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  const orders = await res.json();
+  renderOrders(orders);
+}
+
+function escapeHtml(value){
+  return String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[char]);
+}
+
+function renderOrders(orders){
+  const wrap = document.getElementById('ordersWrap');
+  if(!orders.length){ wrap.innerHTML = '<div class="empty">سفارشی ثبت نشده.</div>'; return; }
+  orders.sort((a,b)=> b.createdAt - a.createdAt);
+  wrap.innerHTML = `<table>
+    <tr><th>تاریخ</th><th>نام</th><th>تماس</th><th>محصول</th><th>مبلغ</th><th>کد رهگیری</th><th>وضعیت</th><th>عملیات</th></tr>
+    ${orders.map(o => `
+      <tr>
+        <td>${new Date(o.createdAt).toLocaleString('fa-IR')}</td>
+        <td>${escapeHtml(o.name)}</td>
+        <td>${escapeHtml(o.phone)}</td>
+        <td>${escapeHtml(o.product)}</td>
+        <td>${Number(o.amount).toLocaleString('fa-IR')}</td>
+        <td>${escapeHtml(o.trackingCode)}</td>
+        <td><span class="tag ${o.status}">${o.status === 'pending' ? 'در انتظار' : o.status === 'approved' ? 'تایید شده' : 'رد شده'}</span></td>
+        <td>
+          ${o.status === 'pending' ? `
+            <button class="act btn-ok" onclick="act('${o.id}','approved')">تایید</button>
+            <button class="act btn-no" onclick="act('${o.id}','rejected')">رد</button>
+          ` : '-'}
+        </td>
+      </tr>
+    `).join('')}
+  </table>`;
+}
+
+async function act(id, status){
+  await fetch('/api/update', {
+    method:'POST',
+    headers:{'Content-Type':'application/json','x-admin-password':PWD},
+    body: JSON.stringify({id, status})
+  });
+  loadOrders();
+}
+
+if(PWD){ loadOrders(); }
+</script>
+</body>
+</html>
