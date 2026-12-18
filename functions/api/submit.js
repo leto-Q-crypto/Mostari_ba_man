@@ -28,12 +28,25 @@ export async function onRequestPost({ request, env }) {
         (note ? "📝 توضیح: " + note + "\n" : "") +
         "وضعیت: در انتظار تایید";
 
-      const telegramResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text })
-      });
-      telegramSent = telegramResponse.ok;
+      try {
+        const telegramResponse = await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: env.TELEGRAM_CHAT_ID,
+            text,
+            reply_markup: {
+              inline_keyboard: [[
+                { text: "✅ تایید سفارش", callback_data: "approve:" + id },
+                { text: "❌ رد سفارش", callback_data: "reject:" + id }
+              ]]
+            }
+          })
+        });
+        telegramSent = telegramResponse.ok;
+      } catch {
+        telegramSent = false;
+      }
     }
 
     return new Response(JSON.stringify({ ok: true, id, telegramSent }), {

@@ -96,11 +96,12 @@ function renderOrders(orders){
 }
 
 async function act(id, status){
-  await fetch('/api/update', {
+  const res = await fetch('/api/update', {
     method:'POST',
     headers:{'Content-Type':'application/json','x-admin-password':PWD},
     body: JSON.stringify({id, status})
   });
+  if(!res.ok) return;
   loadOrders();
 }
 
