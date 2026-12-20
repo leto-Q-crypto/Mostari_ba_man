@@ -1,14 +1,23 @@
 export async function onRequestPost({ request, env }) {
   const pwd = request.headers.get("x-admin-password");
   if (!env.ADMIN_PASSWORD || pwd !== env.ADMIN_PASSWORD) {
-    return new Response("unauthorized", { status: 401 });
+    return new Response("unauthorized", {
+      status: 401,
+      headers: { "Cache-Control": "no-store" }
+    });
   }
   if (!env.ORDERS_KV) {
-    return new Response("ORDERS_KV is not configured", { status: 503 });
+    return new Response("order storage is not configured", { status: 503 });
   }
 
-  const { id, status } = await request.json();
-  if (!id || !["approved", "rejected"].includes(status)) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return new Response(JSON.stringify({ error: "invalid request" }), { status: 400 });
+  }
+  const { id, status } = body || {};
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id) || !["approved", "rejected"].includes(status)) {
     return new Response(JSON.stringify({ error: "invalid request" }), { status: 400 });
   }
 
@@ -19,6 +28,12 @@ export async function onRequestPost({ request, env }) {
   }
 
   const order = JSON.parse(existing);
+  if (order.status !== "pending") {
+    return new Response(JSON.stringify({ error: "order already processed" }), {
+      headers: { "Content-Type": "application/json" },
+      status: 409
+    });
+  }
   order.status = status;
   await env.ORDERS_KV.put(key, JSON.stringify(order));
 
@@ -35,12 +50,15 @@ export async function onRequestPost({ request, env }) {
             `وضعیت: ${status === "approved" ? "✅ تایید شده" : "❌ رد شده"}`
         })
       });
-    } catch {
-      // The KV status remains authoritative even if Telegram is temporarily unavailable.
+    } catch (error) {
+      console.error("Telegram status notification failed", error instanceof Error ? error.message : "unknown error");
     }
   }
 
   return new Response(JSON.stringify({ ok: true }), {
-    headers: { "Content-Type": "application/json" }
+    headers: {
+      "Content-Type": "application/json",
+      "Cache-Control": "no-store"
+    }
   });
 }

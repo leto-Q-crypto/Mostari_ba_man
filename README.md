@@ -1,15 +1,18 @@
 # Mostari_ba_man
 
-سایت سفارش و پنل ادمین «مشتری با من»، آماده برای Cloudflare Pages با آدرس `https://moshtari-baman.pages.dev`.
+سایت سفارش و پنل ادمین «مشتری با من»، آماده برای Cloudflare Pages با دامنهٔ پیکربندی‌شدهٔ `https://mostari-ba-man.pages.dev`.
 
 ## تنظیمات الزامی
 
 1. پروژه را روی Cloudflare Pages متصل کنید و شاخه دیپلوی را `main` بگذارید.
 2. یک KV namespace با binding به نام `ORDERS_KV` متصل کنید.
 3. در Settings > Environment variables این متغیرها را تنظیم کنید:
-   - `ADMIN_PASSWORD`: رمز ورود پنل ادمین
+   - `ADMIN_PASSWORD`: رمز قوی ورود پنل ادمین
    - `TELEGRAM_BOT_TOKEN`: توکن بات ساخته‌شده در BotFather
-   - `TELEGRAM_CHAT_ID`: آیدی عددی مقصد پیام‌ها
+   - `TELEGRAM_CHAT_ID`: آیدی عددی چت خصوصی ادمین/مقصد پیام‌ها
+   - `TELEGRAM_WEBHOOK_SECRET`: secret تصادفی ۱ تا ۲۵۶ حرفی برای اعتبارسنجی webhook
+   - `BANK_CARD_NUMBER`: شمارهٔ کارت ۱۶ رقمی مقصد واریز
+   - `BANK_ACCOUNT_NAME`: نام صاحب کارت
 
 توکن ربات را در فایل‌های پروژه، GitHub یا HTML قرار ندهید.
 
@@ -20,34 +23,19 @@
 3. آیدی عددی مقصد را از `@userinfobot` بگیرید یا از API تلگرام شناخته کنید.
 4. هر دو مقدار را در Environment variables پروژه Cloudflare وارد کنید.
 
-پس از تنظیم متغیرها، دوباره Deploy کنید. ثبت سفارش در `/api/submit` اگر ارسال تلگرام انجام نشود، سفارش را ذخیره می‌کند اما پاسخ `telegramSent: false` برمی‌گرداند.
+اطلاعات بانکی برای نمایش عمومی به خریداران از `/api/payment-info` خوانده می‌شود؛ هیچ شماره کارتی در کد یا Git ذخیره نکنید. اگر شماره کارت یا نام صاحب حساب تنظیم نباشد، ثبت سفارش تا آماده‌شدن پرداخت غیرفعال می‌ماند.
+
+پس از تنظیم متغیرها، دوباره Deploy کنید. ثبت سفارش در `/api/submit` مبلغ را از کاتالوگ سمت سرور محاسبه می‌کند و اطلاعات قیمت ارسال‌شده از مرورگر را قبول نمی‌کند. اگر ارسال تلگرام شکست بخورد، سفارش در KV باقی می‌ماند و از پنل ادمین قابل بررسی است.
 
 ## اتصال کامل مدیریت تلگرام
 
-پس از دیپلوی، یک secret تصادفی بلند برای `TELEGRAM_WEBHOOK_SECRET` بسازید و همان مقدار را هم در تنظیمات Cloudflare و هنگام ثبت webhook به تلگرام بدهید:
-
-```text
-https://api.telegram.org/bot<BOT_TOKEN>/setWebhook
-```
-
-پارامترها:
-
-- `url`: آدرس `https://mostari-ba-man.pages.dev/api/telegram`
-- `secret_token`: همان مقدار `TELEGRAM_WEBHOOK_SECRET`
+`TELEGRAM_WEBHOOK_SECRET` الزامی است. پس از قراردادن آن در Cloudflare، ادمین می‌تواند با درخواست زیر webhook را ثبت و وضعیت آن را بررسی کند:
 
 ثبت سفارش، پیام قابل‌تایید یا رد را در همین چت ارسال می‌کند. دکمه‌ها وضعیت سفارش را مستقیماً در `ORDERS_KV` ذخیره می‌کنند؛ پنل ادمین نیز همان وضعیت را نمایش می‌دهد.
 
-مثال ثبت webhook با Secret:
-
 ```bash
-curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
-  -H "Content-Type: application/json" \
-  -d '{"url":"https://<PROJECT_NAME>.pages.dev/api/telegram","secret_token":"<TELEGRAM_WEBHOOK_SECRET>"}'
-```
-
-همچنین می‌توانید بدون قرار دادن توکن در خط فرمان، webhook را از Cloudflare ثبت کنید:
-
-```bash
-curl "https://<PROJECT_NAME>.pages.dev/api/telegram" \
+curl "https://mostari-ba-man.pages.dev/api/telegram" \
   -H "x-admin-password: <ADMIN_PASSWORD>"
 ```
+
+پنل ادمین در `/admin.html` است؛ رمز فقط در حافظهٔ همان صفحه نگه‌داری می‌شود. برای بررسی تنظیمات عمومی سلامت سرویس از `/api/status` استفاده کنید؛ این مسیر فقط وضعیت تنظیمات را نشان می‌دهد و هیچ secretی برنمی‌گرداند.

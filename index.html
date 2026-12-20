@@ -91,19 +91,19 @@
       <div>اشتراک ماهانه</div>
       <div class="price">۱۹۰,۰۰۰ تومان</div>
       <div style="color:var(--muted);font-size:13px">دسترسی به همه محتوای فعلی</div>
-      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('اشتراک ماهانه',190000)">خرید اشتراک</button>
+      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('monthly')">خرید اشتراک</button>
     </div>
     <div class="plan featured">
       <div>اشتراک فصلی (۳ ماهه)</div>
       <div class="price">۴۹۰,۰۰۰ تومان</div>
       <div style="color:var(--muted);font-size:13px">صرفه‌جویی بیشتر + محتوای جدید</div>
-      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('اشتراک فصلی',490000)">خرید اشتراک</button>
+      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('quarterly')">خرید اشتراک</button>
     </div>
     <div class="plan">
       <div>اشتراک سالانه</div>
       <div class="price">۱,۵۰۰,۰۰۰ تومان</div>
       <div style="color:var(--muted);font-size:13px">بهترین قیمت برای یک سال کامل</div>
-      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('اشتراک سالانه',1500000)">خرید اشتراک</button>
+      <button class="buy-btn" style="margin-top:14px" onclick="openOrder('annual')">خرید اشتراک</button>
     </div>
   </div>
 </section>
@@ -116,16 +116,14 @@
     <button class="close-x" onclick="closeOrder()">✕</button>
     <h3>ثبت سفارش</h3>
     <div id="orderProductName" style="color:var(--muted)"></div>
-    <div class="card-box">
-      شماره کارت: ۶۰۳۷-xxxx-xxxx-xxxx<br>به نام: [نام صاحب حساب]
-    </div>
+      <div class="card-box" id="paymentInfo">در حال دریافت اطلاعات پرداخت…</div>
     <form id="orderForm">
       <label>نام و نام خانوادگی</label>
       <input required name="name" />
       <label>شماره تماس</label>
       <input required name="phone" />
       <label>مبلغ واریزی (تومان)</label>
-      <input required name="amount" id="orderAmount" />
+      <input required name="amount" id="orderAmount" readonly />
       <label>کد رهگیری / ۴ رقم آخر کارت</label>
       <input required name="trackingCode" />
       <label>توضیحات (اختیاری)</label>
@@ -148,7 +146,13 @@ const PRODUCTS = [
   {id:'p5', type:'video', title:'فیلم کوتاه: اشتباهات رایج معامله‌گران', desc:'۳۰ دقیقه مرور موردی', price:90000},
   {id:'p6', type:'article', title:'مقاله: آینده اطلاعات و AI', desc:'نگاهی تحلیلی به روندهای پیش‌رو', price:50000},
 ];
+const PLANS = [
+  {id:'monthly', title:'اشتراک ماهانه', price:190000},
+  {id:'quarterly', title:'اشتراک فصلی', price:490000},
+  {id:'annual', title:'اشتراک سالانه', price:1500000},
+];
 const badgeLabel = {pdf:'PDF', article:'مقاله', video:'فیلم کوتاه'};
+let paymentReady = false;
 
 function renderProducts(){
   const grid = document.getElementById('product-grid');
@@ -158,30 +162,54 @@ function renderProducts(){
       <h3>${p.title}</h3>
       <div style="color:var(--muted);font-size:14px">${p.desc}</div>
       <div class="price">${p.price.toLocaleString('fa-IR')} تومان</div>
-      <button class="buy-btn" onclick="openOrder('${p.title.replace(/'/g,"")}', ${p.price})">خرید</button>
+      <button class="buy-btn" onclick="openOrder('${p.id}')">خرید</button>
     </div>
   `).join('');
 }
 renderProducts();
 
-function openOrder(productName, price){
-  document.getElementById('orderProductName').textContent = 'محصول: ' + productName;
-  document.getElementById('orderAmount').value = price;
-  document.getElementById('orderForm').dataset.product = productName;
+function openOrder(productId){
+  const product = [...PRODUCTS, ...PLANS].find(item => item.id === productId);
+  if(!product) return;
+  document.getElementById('orderProductName').textContent = 'محصول: ' + product.title;
+  document.getElementById('orderAmount').value = product.price;
+  document.getElementById('orderForm').dataset.productId = product.id;
   document.getElementById('orderStatus').className = 'status-msg';
   document.getElementById('orderOverlay').classList.add('open');
 }
 function closeOrder(){ document.getElementById('orderOverlay').classList.remove('open'); }
 
+async function loadPaymentInfo(){
+  const infoEl = document.getElementById('paymentInfo');
+  try{
+    const res = await fetch('/api/payment-info', {cache:'no-store'});
+    if(!res.ok) throw new Error('payment settings unavailable');
+    const info = await res.json();
+    if(!info.configured || !/^\d{16}$/.test(info.cardNumber) || !info.accountName){
+      throw new Error('payment settings incomplete');
+    }
+    const card = info.cardNumber.match(/.{1,4}/g).join(' - ');
+    infoEl.textContent = `شماره کارت: ${card} | به نام: ${info.accountName}`;
+    paymentReady = true;
+  }catch{
+    infoEl.textContent = 'پرداخت کارت‌به‌کارت فعلاً در دسترس نیست؛ لطفاً بعداً دوباره تلاش کنید.';
+  }
+}
+loadPaymentInfo();
+
 document.getElementById('orderForm').addEventListener('submit', async (e)=>{
   e.preventDefault();
   const form = e.target;
   const statusEl = document.getElementById('orderStatus');
+  if(!paymentReady){
+    statusEl.textContent = 'ثبت سفارش تا زمان تنظیم اطلاعات پرداخت ممکن نیست.';
+    statusEl.className = 'status-msg err';
+    return;
+  }
   const data = {
-    product: form.dataset.product,
+    productId: form.dataset.productId,
     name: form.name.value,
     phone: form.phone.value,
-    amount: form.amount.value,
     trackingCode: form.trackingCode.value,
     note: form.note.value
   };
@@ -193,19 +221,22 @@ document.getElementById('orderForm').addEventListener('submit', async (e)=>{
       headers:{'Content-Type':'application/json'},
       body: JSON.stringify(data)
     });
-    if(!res.ok) throw new Error('server');
     const result = await res.json();
+    if(!res.ok) throw new Error(result.error || 'server');
     statusEl.textContent = result.telegramSent
-      ? 'سفارش شما ثبت شد و به تلگرام هم ارسال شد.'
-      : 'سفارش ثبت شد، اما ارسال تلگرام هنوز تنظیم نشده یا انجام نشد.';
+      ? `سفارش ${result.id} ثبت و برای ادمین ارسال شد. پس از بررسی واریز، نتیجه اعلام می‌شود.`
+      : `سفارش ${result.id} ثبت شد؛ ارسال تلگرام انجام نشد و ادمین می‌تواند آن را در پنل ببیند.`;
     statusEl.className = 'status-msg ok';
     form.reset();
     setTimeout(closeOrder, 2500);
   }catch(err){
-    statusEl.textContent = 'خطا در ثبت سفارش. دوباره تلاش کنید.';
+    statusEl.textContent = err.message === 'Failed to fetch'
+      ? 'ارتباط با سرور برقرار نشد. دوباره تلاش کنید.'
+      : (err.message || 'خطا در ثبت سفارش. دوباره تلاش کنید.');
     statusEl.className = 'status-msg err';
   }
 });
+
 </script>
 </body>
 </html>

@@ -22,6 +22,7 @@
   .btn-no{background:#ff5d5d;color:#2a0505}
   #app{display:none;max-width:1000px;margin:0 auto}
   #refresh{background:#2a2f3a;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer}
+  #logout{background:#3a1a1a;color:#fff;border:none;padding:8px 14px;border-radius:8px;cursor:pointer;margin-right:6px}
   .empty{color:#9aa3b2;margin-top:20px}
 </style>
 </head>
@@ -37,30 +38,66 @@
 <div id="app">
   <div style="display:flex;justify-content:space-between;align-items:center">
     <h1>سفارش‌ها</h1>
-    <button id="refresh" onclick="loadOrders()">به‌روزرسانی</button>
+    <div>
+      <button id="refresh" onclick="loadOrders()">به‌روزرسانی</button>
+      <button id="logout" onclick="logout()">خروج</button>
+    </div>
   </div>
+  <div id="adminStatus" role="status" aria-live="polite"></div>
   <div id="ordersWrap"></div>
 </div>
 
 <script>
-let PWD = localStorage.getItem('admin_pwd') || '';
+let PWD = '';
 
-function login(){
+async function login(){
   PWD = document.getElementById('pwdInput').value;
-  loadOrders();
+  await loadOrders();
 }
 
 async function loadOrders(){
-  const res = await fetch('/api/orders', { headers: { 'x-admin-password': PWD } });
-  if(res.status === 401){
-    document.getElementById('loginErr').textContent = 'رمز اشتباه است.';
-    return;
+  const statusEl = document.getElementById('adminStatus');
+  statusEl.textContent = 'در حال دریافت سفارش‌ها…';
+  try{
+    const res = await fetch('/api/orders', {
+      headers: { 'x-admin-password': PWD },
+      cache: 'no-store'
+    });
+    if(res.status === 401){
+      PWD = '';
+      document.getElementById('pwdInput').value = '';
+      document.getElementById('loginErr').textContent = 'رمز اشتباه است.';
+      statusEl.textContent = '';
+      document.getElementById('ordersWrap').textContent = '';
+      document.getElementById('app').style.display = 'none';
+      document.getElementById('loginBox').style.display = 'block';
+      return;
+    }
+    if(!res.ok) throw new Error('دریافت سفارش‌ها انجام نشد. وضعیت سرور را بررسی کنید.');
+    const orders = await res.json();
+    if(!Array.isArray(orders)) throw new Error('پاسخ سرور معتبر نیست.');
+    document.getElementById('loginErr').textContent = '';
+    document.getElementById('loginBox').style.display = 'none';
+    document.getElementById('app').style.display = 'block';
+    statusEl.textContent = '';
+    renderOrders(orders);
+  }catch(error){
+    const message = error.message || 'ارتباط با سرور برقرار نشد.';
+    statusEl.textContent = message;
+    if(document.getElementById('loginBox').style.display !== 'none'){
+      document.getElementById('loginErr').textContent = message;
+    }
   }
-  localStorage.setItem('admin_pwd', PWD);
-  document.getElementById('loginBox').style.display = 'none';
-  document.getElementById('app').style.display = 'block';
-  const orders = await res.json();
-  renderOrders(orders);
+}
+
+function logout(){
+  PWD = '';
+  document.getElementById('pwdInput').value = '';
+  document.getElementById('loginErr').textContent = '';
+  document.getElementById('adminStatus').textContent = '';
+  document.getElementById('ordersWrap').textContent = '';
+  document.getElementById('app').style.display = 'none';
+  document.getElementById('loginBox').style.display = 'block';
 }
 
 function escapeHtml(value){
@@ -96,16 +133,26 @@ function renderOrders(orders){
 }
 
 async function act(id, status){
-  const res = await fetch('/api/update', {
-    method:'POST',
-    headers:{'Content-Type':'application/json','x-admin-password':PWD},
-    body: JSON.stringify({id, status})
-  });
-  if(!res.ok) return;
-  loadOrders();
+  const statusEl = document.getElementById('adminStatus');
+  statusEl.textContent = 'در حال ثبت نتیجه…';
+  try{
+    const res = await fetch('/api/update', {
+      method:'POST',
+      headers:{'Content-Type':'application/json','x-admin-password':PWD},
+      body: JSON.stringify({id, status})
+    });
+    if(!res.ok) throw new Error(res.status === 409
+      ? 'این سفارش قبلاً بررسی شده است.'
+      : 'ثبت نتیجه انجام نشد. دوباره تلاش کنید.');
+    await loadOrders();
+  }catch(error){
+    statusEl.textContent = error.message || 'ارتباط با سرور برقرار نشد.';
+  }
 }
 
-if(PWD){ loadOrders(); }
+document.getElementById('pwdInput').addEventListener('keydown', event=>{
+  if(event.key === 'Enter') login();
+});
 </script>
 </body>
 </html>
