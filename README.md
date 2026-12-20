@@ -1,10 +1,10 @@
 # Mostari_ba_man
 
-سایت سفارش و پنل ادمین «مشتری با من»، آماده برای Cloudflare Pages.
+سایت سفارش و پنل ادمین «مشتری با من»، آماده برای Cloudflare Pages با آدرس `https://moshtari-baman.pages.dev`.
 
 ## تنظیمات الزامی
 
-1. پروژه را روی Cloudflare Pages متصل و از شاخه `setup-cloudflare-pages` دیپلوی کنید.
+1. پروژه را روی Cloudflare Pages متصل کنید و شاخه دیپلوی را `main` بگذارید.
 2. یک KV namespace با binding به نام `ORDERS_KV` متصل کنید.
 3. در Settings > Environment variables این متغیرها را تنظیم کنید:
    - `ADMIN_PASSWORD`: رمز ورود پنل ادمین
@@ -43,4 +43,11 @@ https://api.telegram.org/bot<BOT_TOKEN>/setWebhook
 curl -X POST "https://api.telegram.org/bot<BOT_TOKEN>/setWebhook" \
   -H "Content-Type: application/json" \
   -d '{"url":"https://<PROJECT_NAME>.pages.dev/api/telegram","secret_token":"<TELEGRAM_WEBHOOK_SECRET>"}'
+```
+
+همچنین می‌توانید بدون قرار دادن توکن در خط فرمان، webhook را از Cloudflare ثبت کنید:
+
+```bash
+curl "https://<PROJECT_NAME>.pages.dev/api/telegram" \
+  -H "x-admin-password: <ADMIN_PASSWORD>"
 ```

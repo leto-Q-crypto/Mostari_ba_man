@@ -3,6 +3,9 @@ export async function onRequestGet({ request, env }) {
   if (!env.ADMIN_PASSWORD || pwd !== env.ADMIN_PASSWORD) {
     return new Response("unauthorized", { status: 401 });
   }
+  if (!env.ORDERS_KV) {
+    return new Response("ORDERS_KV is not configured", { status: 503 });
+  }
 
   const list = await env.ORDERS_KV.list({ prefix: "order:" });
   const orders = [];

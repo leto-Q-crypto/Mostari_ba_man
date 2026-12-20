@@ -1,10 +1,20 @@
 export async function onRequestPost({ request, env }) {
   try {
+    if (!env.ORDERS_KV) {
+      return new Response(JSON.stringify({ error: "ORDERS_KV is not configured" }), {
+        headers: { "Content-Type": "application/json" },
+        status: 503
+      });
+    }
+
     const body = await request.json();
     const { name, phone, product, amount, trackingCode, note } = body;
 
     if (!name || !phone || !product || !amount || !trackingCode) {
-      return new Response(JSON.stringify({ error: "فیلدهای الزامی ناقص است" }), { status: 400 });
+      return new Response(JSON.stringify({ error: "فیلدهای الزامی ناقص است" }), {
+        headers: { "Content-Type": "application/json" },
+        status: 400
+      });
     }
 
     const id = crypto.randomUUID();

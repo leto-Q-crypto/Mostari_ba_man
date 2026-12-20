@@ -17,6 +17,59 @@ function chatIdAllowed(update, env) {
   return chatId && String(chatId) === String(env.TELEGRAM_CHAT_ID);
 }
 
+export async function onRequestGet({ request, env }) {
+  const pwd = request.headers.get("x-admin-password");
+  if (!env.ADMIN_PASSWORD || pwd !== env.ADMIN_PASSWORD) {
+    return new Response("unauthorized", { status: 401 });
+  }
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+    return new Response(
+      JSON.stringify({ ok: false, error: "TELEGRAM_BOT_TOKEN or TELEGRAM_CHAT_ID is missing" }),
+      { headers: { "Content-Type": "application/json" }, status: 503 }
+    );
+  }
+
+  const origin = new URL(request.url).origin;
+  const body = {
+    url: `${origin}/api/telegram`,
+    allowed_updates: ["message", "callback_query"]
+  };
+  if (env.TELEGRAM_WEBHOOK_SECRET) {
+    body.secret_token = env.TELEGRAM_WEBHOOK_SECRET;
+  }
+
+  const setupResponse = await fetch(
+    `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/setWebhook`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body)
+    }
+  );
+  const setup = await setupResponse.json();
+  if (!setupResponse.ok || !setup.ok) {
+    return new Response(JSON.stringify({ ok: false, error: "Telegram rejected the webhook" }), {
+      headers: { "Content-Type": "application/json" },
+      status: 502
+    });
+  }
+
+  const infoResponse = await fetch(
+    `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/getWebhookInfo`
+  );
+  const info = await infoResponse.ok ? await infoResponse.json() : null;
+
+  return new Response(JSON.stringify({
+    ok: true,
+    webhookUrl: body.url,
+    webhook: info?.result?.url || null,
+    pendingUpdateCount: info?.result?.pending_update_count ?? null,
+    lastErrorMessage: info?.result?.last_error_message || null
+  }), {
+    headers: { "Content-Type": "application/json" }
+  });
+}
+
 export async function onRequestPost({ request, env }) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
     return new Response("telegram is not configured", { status: 503 });

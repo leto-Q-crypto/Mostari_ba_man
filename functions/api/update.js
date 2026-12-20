@@ -3,6 +3,9 @@ export async function onRequestPost({ request, env }) {
   if (!env.ADMIN_PASSWORD || pwd !== env.ADMIN_PASSWORD) {
     return new Response("unauthorized", { status: 401 });
   }
+  if (!env.ORDERS_KV) {
+    return new Response("ORDERS_KV is not configured", { status: 503 });
+  }
 
   const { id, status } = await request.json();
   if (!id || !["approved", "rejected"].includes(status)) {
